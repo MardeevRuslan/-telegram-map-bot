@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Карта</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; }
+        html, body, #map { height: 100%; width: 100%; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <script>
+        (function() {
+            const mapId = window.location.search.split('id=')[1] || '';
+            if (!mapId) {
+                document.body.innerHTML = '<h2>Ошибка: идентификатор карты не указан</h2>';
+                return;
+            }
+
+            const map = L.map('map');
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>'
+            }).addTo(map);
+
+            var errDiv = document.createElement('div');
+            errDiv.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#fcc;padding:8px;font-size:12px;z-index:9999;display:none';
+            document.body.appendChild(errDiv);
+            function showErr(m) { errDiv.style.display='block'; errDiv.textContent = '[LOG] ' + new Date().toISOString() + ' ' + m; }
+
+            fetch('/api/map/' + mapId)
+                .then(function(r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + r.statusText);
+                    return r.json();
+                })
+                .then(function(data) {
+                    var points = data.points;
+                    if (!points || points.length === 0) {
+                        map.setView([0, 0], 2);
+                        showErr('No points in data');
+                        return;
+                    }
+                    var markers = [];
+                    points.forEach(function(p) {
+                        var label = p.label || p.lat + ', ' + p.lng;
+                        var marker = L.marker([p.lat, p.lng])
+                            .bindPopup(label)
+                            .bindTooltip(label);
+                        markers.push(marker);
+                    });
+                    var group = L.featureGroup(markers);
+                    group.addTo(map);
+                    map.fitBounds(group.getBounds().pad(0.1));
+                    if (markers.length === 1) {
+                        map.setZoom(14);
+                    }
+                    showErr('OK: ' + markers.length + ' markers');
+                })
+                .catch(function(err) {
+                    showErr('Fetch failed: ' + err.message);
+                    document.body.innerHTML = '<h2>Ошибка загрузки данных</h2><p style="padding:16px;font-size:14px;color:#666">' + err.message + '</p>';
+                });
+        })();
+    </script>
+</body>
+</html>
